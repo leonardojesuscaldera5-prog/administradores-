@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reforplas - Registro de Horas</title>
+
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+  <style>
+    body {
+      font-family: Arial;
+      background: url("https://www.reforplas.com/wordpress/wp-content/uploads/2011/01/frente-2.jpg") no-repeat center center fixed;
+      background-size: cover;
+      color:white;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      height:100vh;
+      margin:0;
+    }
+
+    input, select, button {
+      padding:10px;
+      margin:5px 0;
+      border-radius:10px;
+      border:none;
+      width:100%;
+    }
+
+    button {
+      background:#22c55e;
+      color:white;
+      cursor:pointer;
+    }
+
+    .btn-limpiar {
+      background:#ef4444;
+    }
+
+    .card {
+      background:#1e293b;
+      padding:25px;
+      border-radius:20px;
+      width:100%;
+      max-width:420px;
+      text-align:center;
+    }
+
+    #resultado {
+      text-align:left;
+      white-space:pre-line;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="card">
+  <h2>Reforplas Data</h2>
+  <p>Registro de Horas</p>
+
+  <input type="number" id="cedula" placeholder="Escribir cédula" oninput="autoCompletarNombre()">
+
+  <select id="nombre">
+    <option value="">Seleccionar trabajador</option>
+  </select>
+
+  <select id="area">
+    <option value="">Seleccionar área</option>
+    <option>Fundicion</option>
+    <option>Postes</option>
+  </select>
+
+  <input type="date" id="fecha">
+
+  <label>Hora entrada:</label>
+  <input type="time" id="entrada">
+
+  <label>Hora salida:</label>
+  <input type="time" id="salida">
+
+  <label>Descanso (minutos):</label>
+  <input type="number" id="descanso" value="0">
+
+  <pre id="resultado"></pre>
+
+  <button onclick="guardarTodo()">Guardar</button>
+  <button class="btn-limpiar" onclick="limpiar()">Limpiar</button>
+</div>
+
+<script>
+  const firebaseConfig = {
+    databaseURL: "https://reforplas-72f50-default-rtdb.firebaseio.com"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  let trabajadores = {};
+  let dataGlobal = {};
+
+  function cargarUsuarios() {
+    db.ref('usuarios').once('value').then(snapshot => {
+      const data = snapshot.val();
+
+      if (data) {
+        trabajadores = data;
+
+        const select = document.getElementById('nombre');
+        select.innerHTML = `<option value="">Seleccionar trabajador</option>`;
+
+        for (let cedula in trabajadores) {
+          let nombre = trabajadores[cedula];
+
+          let option = document.createElement('option');
+          option.value = nombre;
+          option.text = nombre;
+          select.add(option);
+        }
+      }
+    });
+  }
+
+  cargarUsuarios();
+
+  function autoCompletarNombre() {
+    const cedula = document.getElementById('cedula').value;
+    document.getElementById('nombre').value = trabajadores[cedula] || "";
+  }
+
+  function f(min) {
+    return `${Math.floor(min/60)}h ${min%60}m`;
+  }
+
+  function calcular() {
+    const nombre = document.getElementById('nombre').value;
+    const cedula = document.getElementById('cedula').value;
+    const area = document.getElementById('area').value;
+    const entrada = document.getElementById('entrada').value;
+    const salida = document.getElementById('salida').value;
+    const descanso = parseInt(document.getElementById('descanso').value) || 0;
+    const fecha = document.getElementById('fecha').value;
+
+    if(!nombre || !cedula || !entrada || !salida || !fecha || !area){
+      alert("Completa todos los campos");
+      return false;
+    }
+
+    let [h1,m1] = entrada.split(':').map(Number);
+    let [h2,m2] = salida.split(':').map(Number);
+
+    let inicio = h1*60+m1;
+    let fin = h2*60+m2;
+
+    if(fin < inicio) fin += 1440;
+
+    let totalMin = fin - inicio - descanso;
+    if(totalMin < 0) totalMin = 0;
+
+    const jornada = 450;
+
+    let normales = Math.min(totalMin, jornada);
+    let extras = Math.max(0, totalMin - jornada);
+
+    let nocturnas = 0;
+    let festivas = 0;
+    let extrasFestivas = 0;
+    let nocturnasFestivas = 0;
+
+    const festivos = ["2026-01-01","2026-12-25"];
+    const esFestivo = festivos.includes(fecha);
+
+    for(let i=0;i<totalMin;i++){
+      let hora = ((inicio+i)/60)%24;
+      let esNocturna = (hora >= 19 || hora < 6);
+
+      if(esFestivo){
+        if(i < jornada) festivas++;
+        else extrasFestivas++;
+
+        if(esNocturna) nocturnasFestivas++;
+      } else {
+        if(esNocturna) nocturnas++;
+      }
+    }
+
+    document.getElementById('resultado').innerText =
+`Total: ${f(totalMin)}
+Normales: ${f(normales)}
+Extras: ${f(extras)}
+Nocturnas: ${f(nocturnas)}
+Festivas: ${f(festivas)}
+Extras Festivas: ${f(extrasFestivas)}
+Nocturnas Festivas: ${f(nocturnasFestivas)}`;
+
+    dataGlobal = {
+      nombre,
+      cedula,
+      area,
+      fecha,
+      entrada,
+      salida,
+      descanso,
+      totalMin,
+      normales,
+      extras,
+      nocturnas,
+      festivas,
+      extrasFestivas,
+      nocturnasFestivas
+    };
+
+    return true;
+  }
+
+  function guardarTodo(){
+    if(!calcular()) return;
+
+    db.ref('registros_flat').push(dataGlobal)
+      .then(()=>alert("Guardado correctamente 🔥"));
+  }
+
+  function limpiar(){
+    document.querySelectorAll("input").forEach(i=>i.value="");
+    document.getElementById("nombre").value="";
+    document.getElementById("area").value="";
+    document.getElementById("resultado").innerText="";
+  }
+</script>
+
+</body>
+</html>

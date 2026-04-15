@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reforplas - Registro de Horas</title>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+  <!-- Excel -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial;
+      background: url("https://www.reforplas.com/wordpress/wp-content/uploads/2011/01/frente-2.jpg") no-repeat center center fixed;
+      background-size: cover;
+      color:white;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      height:100vh;
+      margin:0;
+    }
+
+    input, select, button {
+      padding:10px;
+      margin:5px 0;
+      border-radius:10px;
+      border:none;
+      width:100%;
+    }
+
+    button {
+      background:#22c55e;
+      color:white;
+      cursor:pointer;
+    }
+
+    .btn-limpiar {
+      background:#ef4444;
+    }
+
+    .card {
+      background:#1e293b;
+      padding:25px;
+      border-radius:20px;
+      width:100%;
+      max-width:400px;
+      text-align:center;
+      box-shadow:0 10px 30px rgba(0,0,0,0.5);
+      overflow-y:auto;
+      max-height:95vh;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="card">
+  <h2>Reforplas Data</h2>
+  <p>Registro de Horas</p>
+
+  <!-- CEDULA -->
+  <input type="number" id="cedula" placeholder="Escribir cédula" oninput="autoCompletarNombre()">
+
+  <!-- NOMBRE -->
+  <select id="nombre">
+    <option value="">Seleccionar trabajador</option>
+  </select>
+
+  <!-- AREA -->
+  <select id="area">
+    <option value="">Seleccionar área</option>
+    <option>Fundicion</option>
+    <option>Postes</option>
+  </select>
+
+  <input type="date" id="fecha">
+
+  <label>Hora entrada:</label>
+  <input type="time" id="entrada">
+
+  <label>Hora salida:</label>
+  <input type="time" id="salida">
+
+  <label>Descanso (minutos):</label>
+  <input type="number" id="descanso" value="0">
+
+  <h3 id="resultado"></h3>
+
+  <button onclick="guardarTodo()">Guardar</button>
+  <button class="btn-limpiar" onclick="limpiar()">Limpiar</button>
+  <button onclick="generarExcel()">📊 Generar Excel</button>
+
+  <hr>
+
+  <h3>Agregar nuevo usuario</h3>
+
+  <input type="text" id="nuevoNombre" placeholder="Nombre del trabajador">
+  <input type="number" id="nuevaCedula" placeholder="Cédula del trabajador">
+
+  <button onclick="agregarUsuario()">➕ Agregar Usuario</button>
+
+</div>
+
+<script>
+  const firebaseConfig = {
+    databaseURL: "https://reforplas-72f50-default-rtdb.firebaseio.com"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  let dataGlobal = {};
+  let trabajadores = {};
+
+  // 🔥 CARGAR USUARIOS DESDE FIREBASE
+  function cargarUsuarios() {
+    db.ref('usuarios').once('value').then(snapshot => {
+      const data = snapshot.val();
+
+      if (data) {
+        trabajadores = data;
+
+        const select = document.getElementById('nombre');
+        select.innerHTML = `<option value="">Seleccionar trabajador</option>`;
+
+        for (let cedula in trabajadores) {
+          let nombre = trabajadores[cedula];
+
+          const option = document.createElement('option');
+          option.value = nombre;
+          option.text = nombre;
+          select.add(option);
+        }
+      }
+    });
+  }
+
+  cargarUsuarios();
+
+  function autoCompletarNombre() {
+    const cedula = document.getElementById('cedula').value;
+    const nombreSelect = document.getElementById('nombre');
+
+    if (trabajadores[cedula]) {
+      nombreSelect.value = trabajadores[cedula];
+    } else {
+      nombreSelect.value = "";
+    }
+  }
+
+  function agregarUsuario() {
+    const nombre = document.getElementById('nuevoNombre').value.trim();
+    const cedula = document.getElementById('nuevaCedula').value.trim();
+
+    if (!nombre || !cedula) {
+      return alert("Completa nombre y cédula");
+    }
+
+    if (trabajadores[cedula]) {
+      return alert("Este usuario ya existe");
+    }
+
+    // 🔥 GUARDAR EN FIREBASE (PERSISTENTE)
+    db.ref('usuarios/' + cedula).set(nombre);
+
+    trabajadores[cedula] = nombre;
+
+    const select = document.getElementById('nombre');
+    const option = document.createElement('option');
+    option.value = nombre;
+    option.text = nombre;
+    select.add(option);
+
+    document.getElementById('nuevoNombre').value = "";
+    document.getElementById('nuevaCedula').value = "";
+
+    alert("Usuario agregado correctamente 🔥");
+  }
+
+  function formatear(min) {
+    let h = Math.floor(min / 60);
+    let m = min % 60;
+    return `${h}h ${m}m`;
+  }
+
+  function formatearCompleto(min) {
+    let h = Math.floor(min / 60);
+    let m = min % 60;
+    let decimal = (min / 60).toFixed(2);
+    return `${h}h ${m}m (${decimal})`;
+  }
+
+  function calcular() {
+    const nombre = document.getElementById('nombre').value;
+    const cedula = document.getElementById('cedula').value;
+    const area = document.getElementById('area').value;
+    const entrada = document.getElementById('entrada').value;
+    const salida = document.getElementById('salida').value;
+    const descanso = parseInt(document.getElementById('descanso').value) || 0;
+    const fecha = document.getElementById('fecha').value;
+
+    if (!nombre || !cedula || !entrada || !salida || !fecha || !area) {
+      alert("Completa todos los campos");
+      return false;
+    }
+
+    const [h1, m1] = entrada.split(':').map(Number);
+    const [h2, m2] = salida.split(':').map(Number);
+
+    let inicio = h1 * 60 + m1;
+    let fin = h2 * 60 + m2;
+
+    if (fin < inicio) fin += 1440;
+
+    let totalMin = fin - inicio - descanso;
+    if (totalMin < 0) totalMin = 0;
+
+    const jornada = 450;
+
+    let normales = Math.min(totalMin, jornada);
+    let extras = Math.max(0, totalMin - jornada);
+
+    let nocturnas = 0;
+    let festivas = 0;
+    let extrasFestivas = 0;
+    let nocturnasFestivas = 0;
+
+    const festivos = ["2026-01-01","2026-12-25"];
+    const esFestivo = festivos.includes(fecha);
+
+    for (let i = 0; i < totalMin; i++) {
+      let minutoActual = inicio + i;
+      let hora = (minutoActual / 60) % 24;
+
+      let esNocturna = (hora >= 19 || hora < 6);
+
+      if (esFestivo) {
+        if (i < jornada) {
+          festivas++;
+        } else {
+          extrasFestivas++;
+        }
+
+        if (esNocturna) {
+          nocturnasFestivas++;
+        }
+      } else {
+        if (esNocturna) {
+          nocturnas++;
+        }
+      }
+    }
+
+    document.getElementById('resultado').innerText = `
+Total: ${formatear(totalMin)}
+Normales: ${formatear(normales)}
+Extras: ${formatear(extras)}
+Nocturnas: ${formatear(nocturnas)}
+Festivas: ${formatear(festivas)}
+Extras Festivas: ${formatear(extrasFestivas)}
+Nocturnas Festivas: ${formatear(nocturnasFestivas)}
+    `;
+
+    dataGlobal = {
+      nombre,
+      cedula,
+      area,
+      fecha,
+      entrada,
+      salida,
+      descanso,
+      totalMin,
+      normales,
+      extras,
+      nocturnas,
+      festivas,
+      extrasFestivas,
+      nocturnasFestivas
+    };
+
+    return true;
+  }
+
+  function guardarTodo() {
+    if (!calcular()) return;
+
+    db.ref('registros_flat').push(dataGlobal)
+      .then(() => alert('Guardado correctamente 🔥'))
+      .catch(err => alert('Error: ' + err));
+  }
+
+  function limpiar() {
+    document.getElementById('cedula').value = "";
+    document.getElementById('nombre').value = "";
+    document.getElementById('area').value = "";
+    document.getElementById('fecha').value = "";
+    document.getElementById('entrada').value = "";
+    document.getElementById('salida').value = "";
+    document.getElementById('descanso').value = 0;
+    document.getElementById('resultado').innerText = "";
+  }
+
+  function generarExcel() {
+    db.ref('registros_flat').once('value').then(snapshot => {
+      const data = snapshot.val();
+      if (!data) return alert("No hay datos");
+
+      let filas = [];
+
+      for (let id in data) {
+        let r = data[id];
+
+        filas.push({
+          Nombre: r.nombre,
+          Cedula: r.cedula,
+          Area: r.area,
+          Fecha: r.fecha,
+          Entrada: r.entrada,
+          Salida: r.salida,
+          Descanso: r.descanso,
+          Total: formatearCompleto(r.totalMin),
+          Normales: formatearCompleto(r.normales),
+          Extras: formatearCompleto(r.extras),
+          Nocturnas: formatearCompleto(r.nocturnas),
+          Festivas: formatearCompleto(r.festivas),
+          "Extras Festivas": formatearCompleto(r.extrasFestivas),
+          "Nocturnas Festivas": formatearCompleto(r.nocturnasFestivas)
+        });
+      }
+
+      const ws = XLSX.utils.json_to_sheet(filas);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Reporte");
+
+      XLSX.writeFile(wb, "reporte_reforplas.xlsx");
+    });
+  }
+</script>
+
+</body>
+</html>

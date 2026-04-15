@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Login Reforplas</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    body {
+      font-family: Arial;
+      background: url("https://www.reforplas.com/wordpress/wp-content/uploads/2011/01/frente-2.jpg") no-repeat center center fixed;
+      background-size: cover;
+      color:white;
+      display:flex;
+      justify-content:center;
+      align-items:center;
+      height:100vh;
+      margin:0;
+    }
+
+    .card {
+      background: rgba(30, 41, 59, 0.95);
+      padding:30px;
+      border-radius:20px;
+      width:100%;
+      max-width:350px;
+      text-align:center;
+      box-shadow:0 10px 30px rgba(0,0,0,0.6);
+    }
+
+    input, button, select {
+      width:100%;
+      padding:10px;
+      margin:10px 0;
+      border-radius:10px;
+      border:none;
+    }
+
+    button {
+      background:#22c55e;
+      color:white;
+      cursor:pointer;
+    }
+
+    .error {
+      color:#ef4444;
+      font-size:14px;
+    }
+  </style>
+</head>
+
+<body>
+
+<div class="card">
+  <h2>Reforplas Login</h2>
+
+  <input type="text" id="usuario" placeholder="Usuario">
+  <input type="password" id="password" placeholder="Contraseña">
+
+  <select id="rol">
+    <option value="">Selecciona rol</option>
+    <option value="admin">Administrador</option>
+    <option value="operario">Operario</option>
+  </select>
+
+  <button onclick="login()">Ingresar</button>
+
+  <p id="mensaje" class="error"></p>
+</div>
+
+<script>
+  const usuarios = [
+    { user: "admin", pass: "1234", rol: "admin" },
+    { user: "operador", pass: "5678", rol: "operario" }
+  ];
+
+  let intentos = 3;
+
+  function login() {
+    const user = document.getElementById("usuario").value;
+    const pass = document.getElementById("password").value;
+    const rol = document.getElementById("rol").value;
+    const mensaje = document.getElementById("mensaje");
+
+    const valido = usuarios.find(u =>
+      u.user === user &&
+      u.pass === pass &&
+      u.rol === rol
+    );
+
+    if (valido) {
+      mensaje.style.color = "#22c55e";
+      mensaje.innerText = "Acceso correcto...";
+
+      setTimeout(() => {
+        if (rol === "admin") {
+          window.location.href = "https://stalwart-daifuku-0a07b3.netlify.app/";
+        } else {
+          window.location.href = "https://jocular-palmier-d88e86.netlify.app/";
+        }
+      }, 800);
+
+    } else {
+      intentos--;
+      mensaje.style.color = "#ef4444";
+
+      if (intentos > 0) {
+        mensaje.innerText = `Datos incorrectos. Intentos restantes: ${intentos}`;
+      } else {
+        mensaje.innerText = "Acceso bloqueado ❌";
+        document.querySelector("button").disabled = true;
+      }
+    }
+  }
+</script>
+
+</body>
+</html>
